@@ -1,0 +1,322 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Biplob365 Enterprise — SIP Dialer</title>
+  <!-- SIP.js CDN -->
+  <script src="https://unpkg.com/sip.js@0.21.2/dist/sip.min.js"></script>
+  <style>
+    * { box-sizing: border-box; font-family: 'Segoe UI', Tahoma, sans-serif; }
+    body {
+      background: #0f172a;
+      color: #f8fafc;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      min-height: 100vh;
+      margin: 0;
+      padding: 16px;
+    }
+    .app-card {
+      background: #1e293b;
+      width: 100%;
+      max-width: 380px;
+      border-radius: 16px;
+      padding: 20px;
+      box-shadow: 0 10px 25px rgba(0,0,0,0.5);
+    }
+    .brand {
+      text-align: center;
+      margin-bottom: 16px;
+    }
+    .brand h2 { margin: 0; color: #38bdf8; font-size: 20px; }
+    .brand p { margin: 4px 0 0; font-size: 12px; color: #94a3b8; }
+    .status {
+      text-align: center;
+      padding: 6px;
+      border-radius: 8px;
+      font-size: 13px;
+      margin-bottom: 14px;
+      background: #334155;
+      color: #fbbf24;
+    }
+    .status.connected { background: #064e3b; color: #6ee7b7; }
+    .status.error { background: #7f1d1d; color: #fca5a5; }
+    input {
+      width: 100%;
+      padding: 10px 12px;
+      margin-bottom: 10px;
+      border-radius: 8px;
+      border: 1px solid #475569;
+      background: #0f172a;
+      color: #fff;
+      font-size: 14px;
+    }
+    input:focus { outline: none; border-color: #38bdf8; }
+    .dial-input {
+      font-size: 20px;
+      text-align: center;
+      letter-spacing: 2px;
+      font-weight: bold;
+    }
+    .btn {
+      width: 100%;
+      padding: 11px;
+      border: none;
+      border-radius: 8px;
+      font-size: 14px;
+      font-weight: bold;
+      cursor: pointer;
+      transition: 0.2s;
+    }
+    .btn-primary { background: #0284c7; color: #fff; }
+    .btn-primary:hover { background: #0369a1; }
+    .btn-call { background: #16a34a; color: #fff; }
+    .btn-call:hover { background: #15803d; }
+    .btn-hangup { background: #dc2626; color: #fff; }
+    .btn-hangup:hover { background: #b91c1c; }
+    .keypad {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+      margin: 12px 0;
+    }
+    .key {
+      background: #334155;
+      color: #fff;
+      border: none;
+      border-radius: 8px;
+      padding: 14px;
+      font-size: 18px;
+      cursor: pointer;
+    }
+    .key:hover { background: #475569; }
+    .call-actions {
+      display: flex;
+      gap: 10px;
+      margin-top: 8px;
+    }
+    .hidden { display: none; }
+    .history {
+      margin-top: 16px;
+      border-top: 1px solid #334155;
+      padding-top: 10px;
+      max-height: 120px;
+      overflow-y: auto;
+      font-size: 12px;
+      color: #cbd5e1;
+    }
+    .history div { padding: 4px 0; border-bottom: 1px solid #1e293b; }
+  </style>
+</head>
+<body>
+
+<div class="app-card">
+  <div class="brand">
+    <h2>Biplob365 Enterprise</h2>
+    <p>WebRTC SIP Dialer</p>
+  </div>
+
+  <div id="statusBox" class="status">Disconnected</div>
+
+  <!-- লগইন প্যানেল -->
+  <div id="loginSection">
+    <input type="text" id="wssUrl" placeholder="WSS Server (যেমন: wss://sip.yourdomain.com:8089/ws)">
+    <input type="text" id="sipDomain" placeholder="SIP Domain (যেমন: sip.yourdomain.com)">
+    <input type="text" id="sipUser" placeholder="SIP Username / Extension">
+    <input type="password" id="sipPass" placeholder="SIP Password">
+    <button class="btn btn-primary" onclick="connectSIP()">লগইন ও রেজিস্টার করুন</button>
+  </div>
+
+  <!-- ডায়ালার প্যানেল -->
+  <div id="dialerSection" class="hidden">
+    <input type="text" id="phoneNumber" class="dial-input" placeholder="নম্বর লিখুন...">
+
+    <div class="keypad">
+      <button class="key" onclick="addDigit('1')">1</button>
+      <button class="key" onclick="addDigit('2')">2</button>
+      <button class="key" onclick="addDigit('3')">3</button>
+      <button class="key" onclick="addDigit('4')">4</button>
+      <button class="key" onclick="addDigit('5')">5</button>
+      <button class="key" onclick="addDigit('6')">6</button>
+      <button class="key" onclick="addDigit('7')">7</button>
+      <button class="key" onclick="addDigit('8')">8</button>
+      <button class="key" onclick="addDigit('9')">9</button>
+      <button class="key" onclick="addDigit('*')">*</button>
+      <button class="key" onclick="addDigit('0')">0</button>
+      <button class="key" onclick="addDigit('#')">#</button>
+    </div>
+
+    <div class="call-actions">
+      <button id="callBtn" class="btn btn-call" onclick="makeCall()">কল করুন</button>
+      <button id="hangupBtn" class="btn btn-hangup hidden" onclick="hangupCall()">কল কাটুন</button>
+      <button id="answerBtn" class="btn btn-call hidden" onclick="answerCall()">রিসিভ করুন</button>
+    </div>
+
+    <div class="history" id="callHistory">
+      <strong>কল লগ:</strong>
+    </div>
+  </div>
+
+  <!-- রিমোট অডিও -->
+  <audio id="remoteAudio" autoplay></audio>
+</div>
+
+<script>
+  let userAgent = null;
+  let registerer = null;
+  let currentSession = null;
+
+  function setStatus(text, type = '') {
+    const box = document.getElementById('statusBox');
+    box.innerText = text;
+    box.className = 'status ' + type;
+  }
+
+  function addLog(msg) {
+    const history = document.getElementById('callHistory');
+    const time = new Date().toLocaleTimeString();
+    const div = document.createElement('div');
+    div.innerText = `[${time}] ${msg}`;
+    history.appendChild(div);
+  }
+
+  function addDigit(d) {
+    document.getElementById('phoneNumber').value += d;
+  }
+
+  async function connectSIP() {
+    const wss = document.getElementById('wssUrl').value.trim();
+    const domain = document.getElementById('sipDomain').value.trim();
+    const user = document.getElementById('sipUser').value.trim();
+    const pass = document.getElementById('sipPass').value.trim();
+
+    if (!wss || !domain || !user || !pass) {
+      alert('সবগুলো তথ্য সঠিকভাবে পূরণ করুন।');
+      return;
+    }
+
+    setStatus('Connecting...');
+    const uri = SIP.UserAgent.makeURI(`sip:${user}@${domain}`);
+
+    userAgent = new SIP.UserAgent({
+      uri: uri,
+      transportOptions: { server: wss },
+      authorizationUsername: user,
+      authorizationPassword: pass,
+      delegate: {
+        onInvite(invitation) {
+          currentSession = invitation;
+          setStatus(`ইনকামিং কল: ${invitation.remoteIdentity.uri.user}`, 'connected');
+          document.getElementById('answerBtn').classList.remove('hidden');
+          document.getElementById('hangupBtn').classList.remove('hidden');
+          document.getElementById('callBtn').classList.add('hidden');
+          addLog(`ইনকামিং কল: ${invitation.remoteIdentity.uri.user}`);
+          setupSessionEvents(invitation);
+        }
+      }
+    });
+
+    try {
+      await userAgent.start();
+      registerer = new SIP.Registerer(userAgent);
+      await registerer.register();
+
+      setStatus('Registered (Ready to Call)', 'connected');
+      document.getElementById('loginSection').classList.add('hidden');
+      document.getElementById('dialerSection').classList.remove('hidden');
+      addLog('SIP অ্যাকাউন্ট সফলভাবে রেজিস্টার হয়েছে।');
+    } catch (err) {
+      console.error(err);
+      setStatus('Connection / Auth Failed', 'error');
+    }
+  }
+
+  function setupSessionEvents(session) {
+    session.stateChange.addListener((state) => {
+      if (state === SIP.SessionState.Established) {
+        setStatus('কথা চলছে...', 'connected');
+        attachRemoteAudio(session);
+        document.getElementById('answerBtn').classList.add('hidden');
+      } else if (state === SIP.SessionState.Terminated) {
+        setStatus('Registered (Ready)', 'connected');
+        resetCallButtons();
+        currentSession = null;
+        addLog('কল শেষ হয়েছে।');
+      }
+    });
+  }
+
+  function attachRemoteAudio(session) {
+    const remoteAudio = document.getElementById('remoteAudio');
+    const pc = session.sessionDescriptionHandler.peerConnection;
+    const remoteStream = new MediaStream();
+    pc.getReceivers().forEach((receiver) => {
+      if (receiver.track) remoteStream.addTrack(receiver.track);
+    });
+    remoteAudio.srcObject = remoteStream;
+    remoteAudio.play();
+  }
+
+  async function makeCall() {
+    const number = document.getElementById('phoneNumber').value.trim();
+    const domain = document.getElementById('sipDomain').value.trim();
+    if (!number) return;
+
+    const target = SIP.UserAgent.makeURI(`sip:${number}@${domain}`);
+    const inviter = new SIP.Inviter(userAgent, target, {
+      sessionDescriptionHandlerOptions: { constraints: { audio: true, video: false } }
+    });
+
+    currentSession = inviter;
+    setupSessionEvents(inviter);
+
+    setStatus(`ডায়াল করা হচ্ছে: ${number}...`);
+    document.getElementById('callBtn').classList.add('hidden');
+    document.getElementById('hangupBtn').classList.remove('hidden');
+    addLog(`আউটগোয়িং কল: ${number}`);
+
+    try {
+      await inviter.invite();
+    } catch (e) {
+      console.error(e);
+      setStatus('কল ব্যর্থ হয়েছে', 'error');
+      resetCallButtons();
+    }
+  }
+
+  async function answerCall() {
+    if (!currentSession) return;
+    await currentSession.accept({
+      sessionDescriptionHandlerOptions: { constraints: { audio: true, video: false } }
+    });
+  }
+
+  async function hangupCall() {
+    if (!currentSession) return;
+    switch (currentSession.state) {
+      case SIP.SessionState.Initial:
+      case SIP.SessionState.Establishing:
+        if (currentSession instanceof SIP.Inviter) {
+          await currentSession.cancel();
+        } else {
+          await currentSession.reject();
+        }
+        break;
+      case SIP.SessionState.Established:
+        await currentSession.bye();
+        break;
+    }
+    resetCallButtons();
+  }
+
+  function resetCallButtons() {
+    document.getElementById('callBtn').classList.remove('hidden');
+    document.getElementById('hangupBtn').classList.add('hidden');
+    document.getElementById('answerBtn').classList.add('hidden');
+  }
+</script>
+
+</body>
+</html>
